@@ -37,8 +37,8 @@ export default function Sidebar() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-2">
-        {section === "collections" ? (
-          collections.length === 0 ? (
+        {section === "collections" &&
+          (collections.length === 0 ? (
             <p className="p-2 text-xs leading-5 text-slate-400">
               还没有集合。发送请求后点击 Save 即可保存到这里。
             </p>
@@ -66,21 +66,20 @@ export default function Sidebar() {
                   ))}
               </div>
             ))
-          )
-        ) : (
-          <>
-            {history.length > 0 && (
+          ))}
+
+        {section === "history" &&
+          (history.length === 0 ? (
+            <p className="p-2 text-xs text-slate-400">还没有历史记录。</p>
+          ) : (
+            <>
               <button
                 onClick={clearHistory}
                 className="mb-1 px-2 py-1 text-xs text-slate-400 hover:text-red-500"
               >
                 清空历史
               </button>
-            )}
-            {history.length === 0 ? (
-              <p className="p-2 text-xs text-slate-400">还没有历史记录。</p>
-            ) : (
-              history.map((h) => (
+              {history.map((h) => (
                 <button
                   key={h.id}
                   onClick={() => openRequest(h.request)}
@@ -100,10 +99,9 @@ export default function Sidebar() {
                     {h.request.url || "(empty url)"}
                   </span>
                 </button>
-              ))
-            )}
-          </>
-        )}
+              ))}
+            </>
+          ))}
       </div>
     </aside>
   );

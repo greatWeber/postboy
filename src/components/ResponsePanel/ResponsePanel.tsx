@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
 import type { RequestTab } from "../../stores/tabs";
+import { copyText } from "../../lib/clipboard";
 import {
   ERROR_HINTS,
   decodeResponseBody,
@@ -16,6 +17,7 @@ type BodyMode = "pretty" | "raw" | "preview";
 export default function ResponsePanel({ tab }: { tab: RequestTab }) {
   const [view, setView] = useState<ViewTab>("body");
   const [mode, setMode] = useState<BodyMode>("pretty");
+  const [copied, setCopied] = useState(false);
   const r = tab.response;
 
   const text = useMemo(
@@ -68,6 +70,17 @@ export default function ResponsePanel({ tab }: { tab: RequestTab }) {
                 truncated (10 MB limit)
               </span>
             )}
+            <button
+              onClick={async () => {
+                if (await copyText(text)) {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                }
+              }}
+              className="ml-auto rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-500 hover:bg-slate-50"
+            >
+              {copied ? "Copied ✓" : "Copy body"}
+            </button>
           </>
         )}
         {!r && !tab.error && !tab.sending && (

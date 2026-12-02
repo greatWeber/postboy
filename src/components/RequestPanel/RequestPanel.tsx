@@ -7,6 +7,12 @@ import { useTabs } from "../../stores/tabs";
 import { useCollections } from "../../stores/collections";
 import { useHistory } from "../../stores/history";
 import { cancelRequest, sendRequest } from "../../lib/ipc";
+import { toCurl } from "../../lib/curl";
+import { copyText } from "../../lib/clipboard";
+import { resolveRequest } from "../../lib/variables";
+import { convertBody } from "../../lib/body";
+import { useEnv, activeVariables } from "../../stores/env";
+import EnvDrawer from "../EnvDrawer";
 import KeyValueTable from "./KeyValueTable";
 
 const METHODS: Method[] = [
@@ -30,20 +36,26 @@ export default function RequestPanel({ tab }: { tab: RequestTab }) {
   const addHistory = useHistory((s) => s.add);
   const [subTab, setSubTab] = useState<SubTab>("params");
   const [justSaved, setJustSaved] = useState(false);
+  const [curlCopied, setCurlCopied] = useState(false);
+  const [envOpen, setEnvOpen] = useState(false);
+  const environments = useEnv((s) => s.environments);
+  const activeEnvId = useEnv((s) => s.activeEnvId);
+  const activeEnv = environments.find((e) => e.id === activeEnvId) ?? null;
 
   const patch = (p: Partial<HttpRequest>) => updateTab(tab.id, p);
 
   const send = async () => {
     if (tab.sending) return;
-    const { response: _r, error: _e, sending: _s, ...request } = tab;
+    const { response: _r, error: _e, sending: _s, ...rawRequest } = tab;
+    const request = resolveRequest(rawRequest, activeVariables());
     updateTab(tab.id, { sending: true, response: null, error: null });
     try {
       const response = await sendRequest(request);
       updateTab(tab.id, { response, error: null });
-      addHistory(request, response.status, response.timeMs);
+      addHistory(rawRequest, response.status, response.timeMs);
     } catch (err) {
       updateTab(tab.id, { error: err as AppError });
-      addHistory(request, null, 0);
+      addHistory(rawRequest, null, 0);
     } finally {
       updateTab(tab.id, { sending: false });
     }
@@ -136,6 +148,23 @@ export default function RequestPanel({ tab }: { tab: RequestTab }) {
         >
           {justSaved ? "Saved ✓" : "Save"}
         </button>
+        <button
+          onClick={async () => {
+            const ok = await copyText(toCurl(tab));
+            if (ok) {
+              setCurlCopied(true);
+              setTimeout(() => setCurlCopied(false), 1500);
+            }
+          }}
+          title="Copy as cURL"
+          className={`rounded-md border px-3 py-1.5 text-sm ${
+            curlCopied
+              ? "border-green-300 bg-green-50 text-green-600"
+              : "border-slate-300 text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          {curlCopied ? "Copied ✓" : "cURL"}
+        </button>
       </div>
 
       {/* sub tabs */}
@@ -151,6 +180,13 @@ export default function RequestPanel({ tab }: { tab: RequestTab }) {
         </button>
         <button onClick={() => setSubTab("auth")} className={subTabCls("auth")}>
           Auth
+        </button>
+        <button
+          onClick={() => setEnvOpen(true)}
+          className="ml-auto self-center rounded px-2 py-1 text-xs text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+          title="管理环境变量"
+        >
+          {activeEnv ? `◐ ${activeEnv.name}` : "◐ no environment"}
         </button>
       </div>
 
@@ -176,6 +212,8 @@ export default function RequestPanel({ tab }: { tab: RequestTab }) {
           <AuthEditor auth={tab.auth} onChange={(auth) => patch({ auth })} />
         )}
       </div>
+
+      <EnvDrawer open={envOpen} onClose={() => setEnvOpen(false)} />
     </section>
   );
 }
@@ -188,30 +226,32 @@ function BodyEditor({
   onChange: (b: RequestBody) => void;
 }) {
   const selectCls = `${inputCls} w-44`;
+  let jsonError: string | null = null;
+  if (body.kind === "raw" && body.rawType === "json" && body.raw.trim()) {
+    try {
+      JSON.parse(body.raw);
+    } catch (e) {
+      jsonError = (e as Error).message;
+    }
+  }
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <select
           value={body.kind}
           onChange={(e) => {
-            const kind = e.target.value as RequestBody["kind"];
-            if (kind === "none") onChange({ kind: "none" });
-            else if (kind === "form-data")
-              onChange({
-                kind: "form-data",
-                params: "params" in body ? body.params : [],
-              });
-            else if (kind === "urlencoded")
-              onChange({
-                kind: "urlencoded",
-                params: "params" in body ? body.params : [],
-              });
-            else
-              onChange({
-                kind: "raw",
-                rawType: "rawType" in body ? body.rawType : "json",
-                raw: "raw" in body ? body.raw : "",
-              });
+            const kind = e.target.value as "none" | "form-data" | "urlencoded" | "raw";
+            onChange(
+              convertBody(
+                body,
+                kind,
+                kind === "raw"
+                  ? "rawType" in body
+                    ? body.rawType
+                    : "json"
+                  : undefined,
+              ),
+            );
           }}
           className={selectCls}
         >
@@ -236,15 +276,20 @@ function BodyEditor({
         )}
       </div>
       {body.kind === "raw" && (
-        <div className="overflow-hidden rounded border border-slate-200">
-          <CodeMirror
-            value={body.raw}
-            onChange={(raw) => onChange({ ...body, raw })}
-            extensions={body.rawType === "json" ? [json()] : []}
-            height="260px"
-            basicSetup={{ lineNumbers: true, foldGutter: false }}
-          />
-        </div>
+        <>
+          <div className="overflow-hidden rounded border border-slate-200">
+            <CodeMirror
+              value={body.raw}
+              onChange={(raw) => onChange({ ...body, raw })}
+              extensions={body.rawType === "json" ? [json()] : []}
+              height="260px"
+              basicSetup={{ lineNumbers: true, foldGutter: false }}
+            />
+          </div>
+          {jsonError && (
+            <p className="text-xs text-red-500">JSON 语法错误：{jsonError}</p>
+          )}
+        </>
       )}
       {(body.kind === "form-data" || body.kind === "urlencoded") && (
         <KeyValueTable

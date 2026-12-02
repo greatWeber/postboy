@@ -7,6 +7,8 @@ interface CollectionsState {
   /** Save a request into the first collection (creates one on first save). */
   saveRequest: (request: HttpRequest) => void;
   removeRequest: (collectionId: string, requestId: string) => void;
+  /** Append an imported collection. */
+  addCollection: (collection: Collection) => void;
 }
 
 export const useCollections = create<CollectionsState>((set) => ({
@@ -46,4 +48,6 @@ export const useCollections = create<CollectionsState>((set) => ({
           : c,
       ),
     })),
+  addCollection: (collection) =>
+    set((s) => ({ collections: [...s.collections, collection] })),
 }));

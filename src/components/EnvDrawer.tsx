@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEnv } from "../stores/env";
+import type { KeyValue } from "../types";
 import KeyValueTable from "./RequestPanel/KeyValueTable";
 
 interface Props {
@@ -14,6 +15,38 @@ export default function EnvDrawer({ open, onClose }: Props) {
   const removeEnvironment = useEnv((s) => s.removeEnvironment);
   const updateEnvironment = useEnv((s) => s.updateEnvironment);
   const setActiveEnv = useEnv((s) => s.setActiveEnv);
+  const importEnvironment = useEnv((s) => s.importEnvironment);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const onImportFile = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ): Promise<void> => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text()) as {
+        name?: string;
+        values?: { key?: string; value?: string; enabled?: boolean }[];
+      };
+      const variables: KeyValue[] = (data.values ?? [])
+        .filter((v) => v.key)
+        .map((v) => ({
+          id: crypto.randomUUID(),
+          key: v.key ?? "",
+          value: v.value ?? "",
+          enabled: v.enabled !== false,
+        }));
+      const name =
+        data.name || file.name.replace(/\.json$/i, "") || "Imported Environment";
+      importEnvironment(name, variables);
+      setMsg(`已导入环境「${name}」：${variables.length} 个变量`);
+    } catch {
+      setMsg("导入失败：不是有效的 Postman 环境 JSON");
+    }
+    setTimeout(() => setMsg(null), 5000);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -32,14 +65,34 @@ export default function EnvDrawer({ open, onClose }: Props) {
       <div className="absolute top-0 right-0 flex h-full w-[480px] flex-col bg-white shadow-2xl">
         <div className="flex flex-none items-center justify-between border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-800">Environments</h2>
-          <button
-            onClick={onClose}
-            className="rounded px-2 py-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Close"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => fileRef.current?.click()}
+              className="rounded px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50"
+            >
+              Import
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => void onImportFile(e)}
+            />
+            <button
+              onClick={onClose}
+              className="rounded px-2 py-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close"
+            >
+              ✕
+            </button>
+          </div>
         </div>
+        {msg && (
+          <p className="flex-none border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
+            {msg}
+          </p>
+        )}
 
         <div className="min-h-0 flex-1 overflow-auto p-4">
           {environments.length === 0 && (

@@ -5,6 +5,8 @@ interface EnvState {
   environments: Environment[];
   activeEnvId: string | null;
   addEnvironment: () => void;
+  /** Add an environment imported from Postman. */
+  importEnvironment: (name: string, variables: KeyValue[]) => void;
   removeEnvironment: (id: string) => void;
   updateEnvironment: (id: string, patch: Partial<Omit<Environment, "id">>) => void;
   setActiveEnv: (id: string | null) => void;
@@ -22,6 +24,13 @@ export const useEnv = create<EnvState>((set) => ({
           name: `Environment ${s.environments.length + 1}`,
           variables: [],
         },
+      ],
+    })),
+  importEnvironment: (name, variables) =>
+    set((s) => ({
+      environments: [
+        ...s.environments,
+        { id: crypto.randomUUID(), name, variables },
       ],
     })),
   removeEnvironment: (id) =>

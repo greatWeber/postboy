@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
+import { oneDark } from "@codemirror/theme-one-dark";
 import type { RequestTab } from "../../stores/tabs";
+import { useTheme } from "../../lib/theme";
 import { copyText } from "../../lib/clipboard";
 import {
   ERROR_HINTS,
@@ -18,6 +20,7 @@ export default function ResponsePanel({ tab }: { tab: RequestTab }) {
   const [view, setView] = useState<ViewTab>("body");
   const [mode, setMode] = useState<BodyMode>("pretty");
   const [copied, setCopied] = useState(false);
+  const [theme] = useTheme();
   const r = tab.response;
 
   const text = useMemo(
@@ -141,7 +144,10 @@ export default function ResponsePanel({ tab }: { tab: RequestTab }) {
                 <CodeMirror
                   value={pretty ?? text}
                   editable={false}
-                  extensions={pretty ? [json()] : []}
+                  extensions={[
+                    ...(pretty ? [json()] : []),
+                    ...(theme === "dark" ? [oneDark] : []),
+                  ]}
                   height="100%"
                   basicSetup={{ lineNumbers: true, foldGutter: true, highlightActiveLine: false }}
                 />

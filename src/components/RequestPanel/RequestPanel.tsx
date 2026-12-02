@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
+import { oneDark } from "@codemirror/theme-one-dark";
 import type { AppError, Auth, HttpRequest, KeyValue, Method, RawType, RequestBody } from "../../types";
 import type { RequestTab } from "../../stores/tabs";
 import { useTabs } from "../../stores/tabs";
 import { useCollections } from "../../stores/collections";
 import { useHistory } from "../../stores/history";
+import { useTheme } from "../../lib/theme";
 import { cancelRequest, sendRequest } from "../../lib/ipc";
 import { toCurl } from "../../lib/curl";
 import { copyText } from "../../lib/clipboard";
@@ -226,6 +228,7 @@ function BodyEditor({
   onChange: (b: RequestBody) => void;
 }) {
   const selectCls = `${inputCls} w-44`;
+  const [theme] = useTheme();
   let jsonError: string | null = null;
   if (body.kind === "raw" && body.rawType === "json" && body.raw.trim()) {
     try {
@@ -281,7 +284,10 @@ function BodyEditor({
             <CodeMirror
               value={body.raw}
               onChange={(raw) => onChange({ ...body, raw })}
-              extensions={body.rawType === "json" ? [json()] : []}
+              extensions={[
+              ...(body.rawType === "json" ? [json()] : []),
+              ...(theme === "dark" ? [oneDark] : []),
+            ]}
               height="260px"
               basicSetup={{ lineNumbers: true, foldGutter: false }}
             />
